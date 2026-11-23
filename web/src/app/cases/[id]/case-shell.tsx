@@ -79,12 +79,7 @@ function CaseHeader({ detail, onChange }: { detail: CaseDetail; onChange: (meta:
 
   return (
     <header className="case-header">
-      <nav className="breadcrumb" aria-label="위치">
-        <Link href="/cases">사건 관리</Link>
-        <span aria-hidden="true">/</span>
-        <span>한국 출원</span>
-      </nav>
-      <div className="row" style={{ justifyContent: "space-between", marginTop: 8 }}>
+      <div className="row" style={{ justifyContent: "space-between" }}>
         <div>
           <h1 className="case-title">{patent.title ?? meta.title}</h1>
           {numbers && <div className="case-numbers">{numbers}</div>}

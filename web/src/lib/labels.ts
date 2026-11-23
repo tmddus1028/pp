@@ -1,20 +1,21 @@
 /** Plain-Korean labels for generated values. Source evidence text is never rewritten. */
 
+// Practitioner terms: the users are patent attorneys.
 const KR_KIND: Record<string, string> = {
-  "29-1": "신규성 없음",
-  "29-2": "진보성 없음",
-  "29-3": "확대된 선출원 위반",
-  "29-4": "확대된 선출원 위반",
-  "32": "특허받을 수 없는 발명",
-  "36": "선출원 위반",
-  "42": "기재 요건 위반",
-  "42-3": "발명의 설명 기재 요건 위반",
-  "42-4": "청구범위 기재 요건 위반",
-  "45": "하나의 출원 범위 위반",
-  "47-2": "보정 범위 초과",
+  "29-1": "신규성 결여",
+  "29-2": "진보성 결여",
+  "29-3": "확대된 선출원",
+  "29-4": "확대된 선출원",
+  "32": "불특허사유",
+  "36": "선출원주의 위반",
+  "42": "기재불비",
+  "42-3": "발명의 설명 기재불비",
+  "42-4": "청구범위 기재불비",
+  "45": "발명의 단일성 위반",
+  "47-2": "신규사항 추가",
 };
 
-/** "특허법 제29조제2항" → 진보성 없음 · 특허법 제29조제2항. */
+/** "특허법 제29조제2항" → 진보성 결여 · 특허법 제29조제2항. */
 export function describeStatute(statute: string, objection = false) {
   const kr = statute.match(/제\s*(\d+)\s*조(?:\s*제\s*(\d+)\s*항)?/);
   if (kr) {

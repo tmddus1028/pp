@@ -167,9 +167,6 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.03em; }
 
 /* Case header */
 .case-header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 20px 32px 20px; }
-.breadcrumb { display: flex; gap: 6px; font-size: 13px; color: var(--muted); }
-.breadcrumb a { color: var(--muted); text-decoration: none; }
-.breadcrumb a:hover { color: var(--text); }
 .case-title { font-size: 24px; font-weight: 800; }
 .case-numbers { margin-top: 4px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .deadline-box { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 4px 6px 4px 12px; border: 1px solid var(--border); border-radius: var(--radius); font-size: 13px; color: var(--text-3); }
@@ -325,7 +322,6 @@ input[type="file"]::file-selector-button:hover { background: #dbe7ff; }
 .lp-stat-grid dt { font-size: 14px; color: rgba(255, 255, 255, 0.72); }
 .lp-stat-grid dd { margin: 8px 0 0; font-size: 44px; font-weight: 800; letter-spacing: -0.03em; }
 .lp-stat-grid dd span { margin-left: 4px; font-size: 20px; font-weight: 700; }
-.lp-stat-grid p { margin: 6px 0 0; font-size: 12px; color: rgba(255, 255, 255, 0.55); }
 
 .lp-section { padding-top: 104px; padding-bottom: 104px; }
 .lp-alt { background: var(--bg); }

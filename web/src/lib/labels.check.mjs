@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { deadlineLabel, describeStatute } from "./labels.ts";
 
 assert.equal(describeStatute("특허법 제29조제2항", true).kind, "형식 지적");
-assert.deepEqual(describeStatute("특허법 제29조제2항"), { kind: "진보성 없음", law: "특허법 제29조제2항" });
-assert.equal(describeStatute("특허법 제42조제4항제2호").kind, "청구범위 기재 요건 위반");
-assert.equal(describeStatute("특허법 제42조의2").kind, "기재 요건 위반");
+assert.deepEqual(describeStatute("특허법 제29조제2항"), { kind: "진보성 결여", law: "특허법 제29조제2항" });
+assert.equal(describeStatute("특허법 제42조제4항제2호").kind, "청구범위 기재불비");
+assert.equal(describeStatute("특허법 제42조의2").kind, "기재불비");
 assert.deepEqual(describeStatute("unknown"), { kind: "거절 이유", law: "법조항 확인 필요" });
 
 const today = new Date(2026, 9, 13);

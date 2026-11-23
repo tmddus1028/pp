@@ -3,10 +3,10 @@ import { TrySample } from "./try-sample";
 
 // Numbers come from docs/PRESENTATION_NUMBERS.md (scripts/report_numbers.py); update both together.
 const STATS = [
-  { value: "333만", unit: "건", label: "의견제출통지서 전체 통계", note: "KIPRISPlus 1999~2022" },
-  { value: "1,638", unit: "건", label: "실제 대응 사례", note: "687개 출원 · KIPRIS" },
-  { value: "594", unit: "건", label: "보정 전후 청구항 연결", note: "청구항 변동 이력" },
-  { value: "64", unit: "%", label: "대응 전략 3개 안에 실제 등록 보정", note: "등록 90건 채점 · 비슷한 방향 포함" },
+  { value: "333만", unit: "건", label: "의견제출통지서 전체 통계" },
+  { value: "1,638", unit: "건", label: "실제 대응 사례" },
+  { value: "594", unit: "건", label: "보정 전후 청구항 연결" },
+  { value: "64", unit: "%", label: "대응 전략 3개 안에 실제 등록 보정" },
 ];
 
 const STEPS = [
@@ -62,7 +62,6 @@ export default function Landing() {
                 {s.value}
                 <span>{s.unit}</span>
               </dd>
-              <p>{s.note}</p>
             </div>
           ))}
         </dl>
@@ -144,7 +143,7 @@ function HeroMock() {
       </div>
       <div className="lp-mock-body">
         <div className="row" style={{ gap: 8 }}>
-          <span className="pill tone-direct">진보성 없음</span>
+          <span className="pill tone-direct">진보성 결여</span>
           <span className="muted" style={{ fontSize: 13 }}>
             특허법 제29조제2항 · 청구항 1
           </span>

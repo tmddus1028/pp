@@ -375,9 +375,6 @@ export default function DemoPage() {
           }
         />
         {busy === "draft" && <Writing />}
-        {!draft && busy !== "draft" && (
-          <p className="muted demo-empty">가운데에서 전략 하나를 고르면 여기에 초안이 나옵니다.</p>
-        )}
         {draft && busy !== "draft" && <Draft opinion={draft} />}
       </section>
 

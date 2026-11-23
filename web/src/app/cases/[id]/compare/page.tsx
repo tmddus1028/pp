@@ -126,7 +126,7 @@ export default function ResponsePage() {
     keep_elements: [],
     add_elements: "",
     forbidden_changes: "",
-    confirmed_by: "",
+    confirmed_by: "담당 변리사", // no login yet; the signed-in attorney goes here once there is one
   }));
   const [busy, setBusy] = useState<"" | "confirm" | "draft">("");
   const [error, setError] = useState("");
@@ -282,13 +282,20 @@ export default function ResponsePage() {
                   </label>
                 ))}
               </fieldset>
-              <Field label="강조할 차이점" value={form.emphasize} onChange={(v) => setForm({ ...form, emphasize: v })} />
-              <Field label="사용할 주장" value={form.use_arguments} onChange={(v) => setForm({ ...form, use_arguments: v })} />
-              <Field label="제외할 주장" value={form.exclude_arguments} onChange={(v) => setForm({ ...form, exclude_arguments: v })} />
               {form.direction !== "반박" && DRAFTABLE.has(form.direction) && (
-                <>
+                <Field label="추가할 구성" value={form.add_elements} onChange={(v) => setForm({ ...form, add_elements: v })} />
+              )}
+              {/* The rest of the requirements-doc record (ch.5) is optional, so it stays folded. */}
+              <details className="stack" style={{ gap: 10 }}>
+                <summary className="label" style={{ cursor: "pointer", margin: 0 }}>
+                  세부 지시
+                </summary>
+                <Field label="강조할 차이점" value={form.emphasize} onChange={(v) => setForm({ ...form, emphasize: v })} />
+                <Field label="사용할 주장" value={form.use_arguments} onChange={(v) => setForm({ ...form, use_arguments: v })} />
+                <Field label="제외할 주장" value={form.exclude_arguments} onChange={(v) => setForm({ ...form, exclude_arguments: v })} />
+                {form.direction !== "반박" && DRAFTABLE.has(form.direction) && (
                   <div>
-                    <h3 className="label">유지할 구성 (현재 청구항 문구)</h3>
+                    <h3 className="label">유지할 구성</h3>
                     <div className="stack" style={{ gap: 4, maxHeight: 180, overflow: "auto" }}>
                       {elements.map((el) => (
                         <label key={el} className="row" style={{ gap: 6, fontSize: 12, alignItems: "flex-start" }}>
@@ -302,30 +309,14 @@ export default function ResponsePage() {
                       ))}
                     </div>
                   </div>
-                  <Field
-                    label="추가할 구성 (명세서에 있는 내용만)"
-                    value={form.add_elements}
-                    onChange={(v) => setForm({ ...form, add_elements: v })}
-                  />
-                  <Field
-                    label="허용하지 않는 변경"
-                    value={form.forbidden_changes}
-                    onChange={(v) => setForm({ ...form, forbidden_changes: v })}
-                  />
-                </>
-              )}
-              <label className="stack" style={{ gap: 4 }}>
-                <span className="label" style={{ margin: 0 }}>
-                  확정하는 변리사
-                </span>
-                <input value={form.confirmed_by} maxLength={80} onChange={(e) => setForm({ ...form, confirmed_by: e.target.value })} />
-              </label>
-              <button
-                type="button"
-                className="button primary"
-                disabled={!!busy || !form.confirmed_by.trim()}
-                onClick={confirm}
-              >
+                )}
+                <Field
+                  label="허용하지 않는 변경"
+                  value={form.forbidden_changes}
+                  onChange={(v) => setForm({ ...form, forbidden_changes: v })}
+                />
+              </details>
+              <button type="button" className="button primary" disabled={!!busy} onClick={confirm}>
                 {busy === "confirm" ? "저장 중…" : "선택 확정"}
               </button>
               {history.length > 0 && (
@@ -353,7 +344,7 @@ export default function ResponsePage() {
                     onClick={writeDraft}
                   >
                     {busy === "draft"
-                      ? "초안 작성 중… (로컬 AI, 수 분 걸릴 수 있음)"
+                      ? "초안 작성 중…"
                       : DRAFTABLE.has(latest.record.direction)
                         ? "의견서 초안 작성"
                         : `'${latest.record.direction}'은 초안을 작성하지 않습니다`}
