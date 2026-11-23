@@ -79,12 +79,59 @@ def descendants(claims, root=1):
     return sorted(found - {root})
 
 
+def relevance(text, claim_grams):
+    g = grams(text)
+    return len(g & claim_grams) / math.sqrt(len(g) * len(claim_grams)) if g and claim_grams else 0.0
+
+
 def rank_spec(claim1, paras):
     c = grams(claim1)
-    def score(p):
-        g = grams(p)
-        return len(g & c) / math.sqrt(len(g) * len(c)) if g and c else 0.0
-    return sorted((t for _, t in paras), key=score, reverse=True)
+    return sorted((t for _, t in paras), key=lambda p: relevance(p, c), reverse=True)
+
+
+def novelty(text, prior):
+    """Share of the text's 3-grams the cited references do not have: what could still distinguish."""
+    g = grams(text)
+    return 1 - len(g & prior) / len(g) if g else 0.0
+
+
+def rank_novel(claim1, paras, deps, prior):
+    """Same candidates, pushed down when the examiner's cited references already say them."""
+    c = grams(claim1)
+    spec = sorted((t for _, t in paras), key=lambda p: relevance(p, c) * novelty(p, prior) ** 2, reverse=True)
+    return sorted(deps, key=lambda d: novelty(d, prior), reverse=True), spec
+
+
+def examiner_cited(page):
+    """Publication numbers Google Patents marks as cited by the examiner (backward references)."""
+    rows = re.split(r'<tr itemprop="backwardReferences', page)[1:]
+    return [
+        m[1]
+        for row in rows
+        if 'itemprop="examinerCited"' in row.split("</tr>")[0]
+        and (m := re.search(r'itemprop="publicationNumber">([^<]+)<', row))
+    ]
+
+
+def prior_grams(pubs, offline):
+    """3-grams of the cited references' claims and description (cached in data/outputs/material/refs/)."""
+    found = set()
+    for pub in pubs:
+        path = CACHE / "refs" / f"{pub}.html"
+        if not path.exists():
+            if offline:
+                continue
+            try:
+                response = httpx.get(f"https://patents.google.com/patent/{pub}/ko", headers=UA, timeout=30)
+            except httpx.HTTPError:
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(response.text if response.status_code == 200 else "", encoding="utf-8")
+            time.sleep(1)  # be polite to Google Patents
+        claims, paras = parse(path.read_text(encoding="utf-8"))
+        for text in [t for t, _ in claims.values()] + [t for _, t in paras]:
+            found |= grams(text)
+    return found
 
 
 def fetch(app, offline):
@@ -107,6 +154,9 @@ def check():
     assert parents("제1항에 있어서, 상기") == [1]
     assert parents("청구항 1 또는 청구항 2에 따른 방법") == [1, 2]
     assert parents("자원 지시 방법으로서") == []
+    assert novelty("가나다라마", grams("가나다라마")) == 0.0 and novelty("가나다라마", set()) == 1.0
+    row = '<tr itemprop="backwardReferencesOrig"><span itemprop="publicationNumber">KR1A</span>'
+    assert examiner_cited(row + '<span itemprop="examinerCited">*</span></tr>' + row + "</tr>") == ["KR1A"]
 
 
 def main():
@@ -149,12 +199,22 @@ def main():
         gold = db[r["case_id"]]["added_limitation"]
         deps = [claims[n][0] for n in descendants(claims)]
         spec = rank_spec(claim1, paras)
-        lists = {"deps": deps, "spec": spec, "deps+spec": deps + spec}
+        cited = examiner_cited(page)
+        prior = prior_grams(cited, args.offline)
+        deps_n, spec_n = rank_novel(claim1, paras, deps, prior)
+        lists = {
+            "deps": deps,
+            "spec": spec,
+            "deps+spec": deps + spec,
+            "novel": deps_n + spec_n,  # same pool, cited-reference content ranked down
+        }
         results.append(
             {
                 "application": app,
                 "method": r["method"],
                 "dependents": len(deps),
+                "cited": cited,
+                "prior_grams": len(prior),
                 "paragraphs": len(paras),
                 "ceiling": {name: round(coverage(gold, items), 3) for name, items in lists.items()},
                 "at": {
@@ -175,7 +235,7 @@ def main():
             continue
         print(f"\n[{method}] n={len(rs)}")
         print(f"{'list':10} " + " ".join(f"{'@' + str(k):>12}" for k in KS) + f" {'ceiling':>12}")
-        for name in ("deps", "spec", "deps+spec"):
+        for name in ("deps", "spec", "deps+spec", "novel"):
             cells = []
             for k in KS:
                 cov = [x["at"][name][k] for x in rs]
