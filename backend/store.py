@@ -11,6 +11,30 @@ DEFAULT_URL = "postgresql://patent:patent@127.0.0.1:5432/patent_review"
 STATUSES = ("open", "in_progress", "responded", "closed")
 META = "id, analysis_id, title, jurisdiction, status, deadline, created_at"
 
+
+def _document_field(kind, field):
+    """One source_metadata field of the case's first document of `kind` (patent / office_action)."""
+    return (
+        f"(SELECT d->'source_metadata'->>'{field}' FROM jsonb_array_elements(result->'documents') d"
+        f" WHERE d->>'kind' = '{kind}' LIMIT 1)"
+    )
+
+
+# The list columns, read out of `result` once per case (at save, or once for older rows) into
+# cases.summary; the list then never unpacks the multi-MB result jsonb.
+SUMMARY = (
+    "jsonb_build_object("
+    "'direct_count', jsonb_array_length(coalesce(result->'claim_summary'->'direct_rejected_claims', '[]')),"
+    "'direct_claims', coalesce(result->'claim_summary'->'direct_rejected_claims', '[]'),"
+    "'rejection_count', jsonb_array_length(result->'rejections'),"
+    # Distinct statutes so the list can name the rejection (진보성 결여 …), not just count it.
+    "'statutes', to_jsonb(ARRAY(SELECT DISTINCT r->>'statute' FROM jsonb_array_elements(result->'rejections') r"
+    " WHERE r->>'action_type' IS DISTINCT FROM 'objection')),"
+    f"'application_number', {_document_field('patent', 'application_number')},"
+    f"'invention_title', {_document_field('patent', 'title')},"
+    f"'notice_date', {_document_field('office_action', 'document_date')})"
+)
+
 # ponytail: CREATE IF NOT EXISTS instead of migrations; add Alembic on the first schema change.
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS cases (
@@ -61,6 +85,12 @@ CREATE TABLE IF NOT EXISTS advice (
   created_at timestamptz NOT NULL DEFAULT now(),
   response jsonb NOT NULL
 );
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS summary jsonb;
+UPDATE cases SET summary = {SUMMARY} WHERE summary IS NULL;
+CREATE INDEX IF NOT EXISTS cases_analysis_id ON cases (analysis_id);
+CREATE INDEX IF NOT EXISTS drafts_case_id ON drafts (case_id);
+CREATE INDEX IF NOT EXISTS drafts_selection_id ON drafts (selection_id);
+CREATE INDEX IF NOT EXISTS advice_case_id ON advice (case_id);
 """
 SELECTION = "id, case_id, rejection_id, version, record, confirmed_by, confirmed_at"
 DRAFT = "id, case_id, selection_id, provider, model, created_at, response"
@@ -72,7 +102,7 @@ def connect():
     # ponytail: one connection per request; add psycopg_pool when concurrent users arrive.
     global _ready
     url = os.getenv("DATABASE_URL") or dotenv_values(".env").get("DATABASE_URL") or DEFAULT_URL
-    conn = psycopg.connect(url, row_factory=dict_row)
+    conn = psycopg.connect(url, row_factory=dict_row, connect_timeout=5)
     if not _ready:
         with conn.transaction():
             conn.execute(SCHEMA)
@@ -87,6 +117,7 @@ def create_case(analysis_id, title, jurisdiction, result, review, files):
             " VALUES (%s, %s, %s, %s, %s) RETURNING id",
             [analysis_id, title, jurisdiction, Jsonb(result), Jsonb(review)],
         ).fetchone()["id"]
+        conn.execute(f"UPDATE cases SET summary = {SUMMARY} WHERE id = %s", [case_id])
         for document_id, (filename, data) in files.items():
             conn.execute(
                 "INSERT INTO case_files VALUES (%s, %s, %s, %s)",
@@ -95,29 +126,14 @@ def create_case(analysis_id, title, jurisdiction, result, review, files):
     return case_id
 
 
-def _document_field(kind, field):
-    """One source_metadata field of the case's first document of `kind` (patent / office_action)."""
-    return (
-        f"(SELECT d->'source_metadata'->>'{field}' FROM jsonb_array_elements(result->'documents') d"
-        f" WHERE d->>'kind' = '{kind}' LIMIT 1)"
-    )
-
-
 def list_cases():
     with connect() as conn:
-        return conn.execute(
-            f"SELECT {META}, jsonb_array_length("
-            "coalesce(result->'claim_summary'->'direct_rejected_claims', '[]')) AS direct_count,"
-            " coalesce(result->'claim_summary'->'direct_rejected_claims', '[]') AS direct_claims,"
-            " jsonb_array_length(result->'rejections') AS rejection_count,"
-            # Distinct statutes so the list can name the rejection (진보성 없음 …), not just count it.
-            " ARRAY(SELECT DISTINCT r->>'statute' FROM jsonb_array_elements(result->'rejections') r"
-            " WHERE r->>'action_type' IS DISTINCT FROM 'objection') AS statutes,"
-            f" {_document_field('patent', 'application_number')} AS application_number,"
-            f" {_document_field('patent', 'title')} AS invention_title,"
-            f" {_document_field('office_action', 'document_date')} AS notice_date"
-            " FROM cases ORDER BY deadline ASC NULLS LAST, created_at DESC"
+        rows = conn.execute(
+            f"SELECT {META}, summary FROM cases ORDER BY deadline ASC NULLS LAST, created_at DESC"
         ).fetchall()
+    for row in rows:
+        row.update(row.pop("summary") or {})
+    return rows
 
 
 def get_case(case_id):

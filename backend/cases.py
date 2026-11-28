@@ -74,6 +74,11 @@ def save(result: AnalysisResult, uploads, title):
     }
     assets = {document_id: content for document_id, (_, content) in files.items()}
     review = attach_coordinates(build_review_model(data), data, assets)
+    # source_metadata repeats each document's whole text per page (and OCR output, also kept in
+    # metadata); nothing reads these copies after analysis, so they are not stored or sent again.
+    for document in data["documents"]:
+        for key in ("raw_pages", "ocr_raw_text", "ocr_words"):
+            document.get("source_metadata", {}).pop(key, None)
     case_id = store.create_case(data["analysis_id"], title, "KR", data, review, files)
     return {"id": case_id}
 
@@ -89,6 +94,9 @@ async def create_case(
     version_history: Annotated[str | None, Form(max_length=20000)] = None,
     title: Annotated[str | None, Form(max_length=200)] = None,
 ):
+    # Before reading anything into memory: thousands of multipart files would otherwise all be read.
+    if len(references or []) > 10 or len(amendments or []) > 10:
+        raise HTTPException(status_code=413, detail="선행문헌·보정 문서는 각각 10개까지 올릴 수 있습니다.")
     limit = settings.max_upload_mb * 1024 * 1024 + 1
     uploads = []
     for upload in [patent, office_action, *(references or [])]:
@@ -134,11 +142,16 @@ def create_sample_case(reuse: bool = False):
     case_id = store.create_case(
         sample["analysis_id"], sample["title"], "KR", sample["result"], sample["review"], files
     )
-    for advice in sample["advice"]:
-        store.create_advice(case_id, **advice)
-    for selection, draft in zip(sample["selections"], sample["drafts"], strict=True):
-        saved = store.create_selection(case_id, **selection)
-        store.create_draft(case_id, saved["id"], **draft)
+    try:
+        for advice in sample["advice"]:
+            store.create_advice(case_id, **advice)
+        for selection, draft in zip(sample["selections"], sample["drafts"], strict=True):
+            saved = store.create_selection(case_id, **selection)
+            store.create_draft(case_id, saved["id"], **draft)
+    except Exception:
+        # A half-built sample would be reopened forever by reuse=true; remove it instead.
+        store.delete_case(case_id)
+        raise
     return {"id": case_id}
 
 
@@ -160,6 +173,12 @@ def load(case_id):
     if case is None:
         raise HTTPException(status_code=404, detail="사건을 찾을 수 없습니다.")
     return case
+
+
+def require(case_id):
+    """404 unless the case exists, without loading its multi-MB result and review."""
+    if store.get_meta(case_id) is None:
+        raise HTTPException(status_code=404, detail="사건을 찾을 수 없습니다.")
 
 
 @router.get("/{case_id}")
@@ -207,7 +226,7 @@ def comparison(case_id: int, claim: int, scope: str = "all"):
 @router.get("/{case_id}/selections")
 def list_selections(case_id: int):
     """Every confirmed version, newest first per issue (요구사항 5장 선택 확정 기록)."""
-    load(case_id)
+    require(case_id)
     return store.list_selections(case_id)
 
 
@@ -247,7 +266,7 @@ def create_draft(case_id: int, request: DraftRequest, settings: Config):
 
 @router.get("/{case_id}/drafts")
 def list_drafts(case_id: int):
-    load(case_id)
+    require(case_id)
     return store.list_drafts(case_id)
 
 
@@ -278,7 +297,7 @@ def create_advice(case_id: int, request: AdviceRequest, settings: Config):
 
 @router.get("/{case_id}/advice")
 def list_advice(case_id: int):
-    load(case_id)
+    require(case_id)
     return store.list_advice(case_id)
 
 
