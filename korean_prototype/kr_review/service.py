@@ -85,7 +85,8 @@ def analyze(
                     f"{filename}: {publication}은 이 거절이유의 인용발명 번호와 일치하지 않아 연결하지 않았습니다."
                 )
     for publication in dict.fromkeys(c.publication_number for c in citations):
-        if fetch_reference is None or publication in reference_by_publication:
+        # Non-patent literature has no number: nothing to fetch.
+        if fetch_reference is None or not publication or publication in reference_by_publication:
             continue
         try:
             fetched = fetch_reference(publication)

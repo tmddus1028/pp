@@ -19,6 +19,7 @@ import html
 import json
 import os
 import re
+import threading
 import time
 import xml.etree.ElementTree as ET
 from datetime import date
@@ -28,9 +29,11 @@ import httpx
 from dotenv import dotenv_values
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = "http://plus.kipris.or.kr/openapi/rest"
+# https: the access key travels in the query string (both endpoints verified on https, 2026-11-28).
+BASE = "https://plus.kipris.or.kr/openapi/rest"
 CACHE = ROOT / "data/kipris_cache"
 MONTHLY_LIMIT = 950  # free tier is 1,000 per service; keep headroom for manual checks
+USAGE_LOCK = threading.Lock()
 KEY_NAMES = ("KIPRIS_ACCESS_KEY", "REST_AccessKey")
 
 SERVICES = {
@@ -39,7 +42,7 @@ SERVICES = {
     "RG": "IntermediateDocumentRGService",
     "CL": "ClaimsChangeHistoryService",
 }
-PUBLICATION_BASE = "http://plus.kipris.or.kr/kipo-api/kipi"
+PUBLICATION_BASE = "https://plus.kipris.or.kr/kipo-api/kipi"
 PUBLICATION_SERVICE = "patUtiModInfoSearchSevice"  # KIPRIS's own spelling
 
 
@@ -157,13 +160,16 @@ class Kipris:
     def _count(self, service, key):
         # Counted per key (a short hash, never the key): a teammate's key has its own quota.
         service = f"{service} #{hashlib.sha256(key.encode()).hexdigest()[:6]}"
-        usage = self._usage()
-        month = date.today().strftime("%Y-%m")
-        used = usage.setdefault(month, {}).get(service, 0)
-        if used >= MONTHLY_LIMIT:
-            raise KiprisError(f"{service} 이번 달 호출 {used}회: 무료 한도 보호로 중단합니다.")
-        usage[month][service] = used + 1
-        self.usage_path.write_text(json.dumps(usage, indent=2) + "\n", encoding="utf-8")
+        # Read-modify-write under a lock: concurrent analyses in the API process would lose counts.
+        # ponytail: in-process lock only; separate processes (scripts) can still race, rarely matters.
+        with USAGE_LOCK:
+            usage = self._usage()
+            month = date.today().strftime("%Y-%m")
+            used = usage.setdefault(month, {}).get(service, 0)
+            if used >= MONTHLY_LIMIT:
+                raise KiprisError(f"{service} 이번 달 호출 {used}회: 무료 한도 보호로 중단합니다.")
+            usage[month][service] = used + 1
+            self.usage_path.write_text(json.dumps(usage, indent=2) + "\n", encoding="utf-8")
 
     def _get(self, url, params, attempts=3):
         """KIPRIS sometimes resets connections; retry with backoff before giving up."""
@@ -175,7 +181,10 @@ class Kipris:
                 return response
             except httpx.HTTPError as exc:
                 if attempt + 1 == attempts:
-                    raise KiprisError(f"KIPRIS 연결 실패: {exc}") from exc
+                    # Not str(exc): an HTTP status error repeats the request URL, access key included.
+                    status = getattr(getattr(exc, "response", None), "status_code", None)
+                    reason = f"HTTP {status}" if status else type(exc).__name__
+                    raise KiprisError(f"KIPRIS 연결 실패: {reason}") from exc
                 time.sleep(2 * (attempt + 1))
 
     def _fetch(self, service, url, params, key_param="accessKey"):

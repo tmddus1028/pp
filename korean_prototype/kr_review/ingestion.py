@@ -13,6 +13,8 @@ from .models import Document, Evidence, Page, ReviewError
 
 MAX_BYTES = 20 * 1024 * 1024
 MAX_XML_BYTES = 5 * 1024 * 1024
+# Each near-blank page goes to OCR (up to 90 s); a page cap keeps one upload from holding the server.
+MAX_PDF_PAGES = 300
 KR_PATENT_NS = "urn:kr:gov:doc:kipo:patent"
 NAMESPACES = {
     KR_PATENT_NS: "krpat",
@@ -150,6 +152,11 @@ def _pdfium_text(data: bytes) -> list[str]:
         document.close()
 
 
+def _check_pages(count: int) -> None:
+    if count > MAX_PDF_PAGES:
+        raise ReviewError(f"PDF가 {count}쪽입니다. {MAX_PDF_PAGES}쪽까지 처리합니다.")
+
+
 def _read_pdf(data: bytes) -> tuple[list[str], str, list[str]]:
     from pypdf import PdfReader
 
@@ -158,6 +165,7 @@ def _read_pdf(data: bytes) -> tuple[list[str], str, list[str]]:
         reader = PdfReader(io.BytesIO(data), strict=False)
         if reader.is_encrypted and reader.decrypt("") == 0:
             raise ReviewError("암호로 보호된 PDF입니다. 암호가 해제된 사본을 입력하세요.")
+        _check_pages(len(reader.pages))
         pages = [page.extract_text() or "" for page in reader.pages]
         parser = "pypdf"
         if not any(page.strip() for page in pages):
@@ -174,6 +182,7 @@ def _read_pdf(data: bytes) -> tuple[list[str], str, list[str]]:
             raise ReviewError(
                 "PDF를 열거나 텍스트를 추출할 수 없습니다. 원본 파일을 확인하세요."
             ) from exc
+    _check_pages(len(pages))  # also covers files only PDFium could open
     sparse = [i for i, text in enumerate(pages) if len(text.strip()) < 30]
     if sparse and parser != "pdfium":
         try:

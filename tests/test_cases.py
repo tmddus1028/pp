@@ -248,6 +248,17 @@ def test_ai_status_says_when_strategies_are_rule_based(client):
     assert client.get("/cases/ai").json() == {"provider": "local", "ai": False}
 
 
+def test_cross_site_writes_are_refused(client):
+    # A page on another site posting to the local API (CSRF) is refused before any route runs.
+    assert client.post("/cases/sample", headers={"Origin": "https://evil.example"}).status_code == 403
+    assert client.post("/cases/sample", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert client.delete("/cases/1", headers={"Origin": "null"}).status_code == 403
+    # Reads and same-origin writes from the app still work.
+    assert client.get("/cases", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200
+    same = {"Origin": "http://localhost:3000", "Sec-Fetch-Site": "same-origin"}
+    assert client.post("/cases/sample?reuse=true", headers=same).status_code == 201
+
+
 def test_database_down_is_a_clear_503(client, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql://nobody@127.0.0.1:1/none?connect_timeout=2")
     response = client.get("/cases")

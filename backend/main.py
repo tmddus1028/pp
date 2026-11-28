@@ -1,9 +1,11 @@
 import json
 from functools import lru_cache
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
 
 from backend.config import Settings
 from backend.errors import DocumentError, ExtractionError, ProviderError
@@ -16,6 +18,22 @@ app = FastAPI(
     version="0.1.0",
     description="Evidence-linked patent analysis. Does not provide legal advice.",
 )
+
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+@app.middleware("http")
+async def block_cross_site_writes(request, call_next):
+    """CSRF guard for an API with no login: a page on another site open in the same browser could
+    otherwise POST/DELETE here (simple form posts skip the CORS preflight). Browsers label such
+    requests with Sec-Fetch-Site / Origin; scripts and the test client send neither and pass.
+    ponytail: header check only; replace with session auth + CSRF token when there is a login."""
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        origin = request.headers.get("origin")
+        foreign = origin == "null" or (bool(origin) and urlsplit(origin).hostname not in LOCAL_HOSTS)
+        if foreign or request.headers.get("sec-fetch-site") == "cross-site":
+            return JSONResponse({"detail": "다른 사이트에서 보낸 요청은 받지 않습니다."}, status_code=403)
+    return await call_next(request)
 
 
 @lru_cache
