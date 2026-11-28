@@ -76,7 +76,7 @@ service.generate_improvement()
 
 | 하고 싶은 일 | 명령 |
 | --- | --- |
-| 앱 실행 / 종료 | `.\scripts\start.ps1` / `.\scripts\stop.ps1` → http://127.0.0.1:8501 |
+| 앱 실행 / 종료 | `.\scripts\start.ps1` / `.\scripts\stop.ps1` (`-Db`: DB까지) → http://localhost:3000 |
 | 한국 대응 사례 늘리기 (KIPRIS 키 필요) | `uv run python scripts/build_kr_precedents.py --oa-2015 --limit 50 --from-dates --per-date 5` |
 | 보정 전후 청구항 연결 | `uv run python scripts/build_kr_claim_history.py` |
 | 의견서 수동 다운로드 목록 갱신 | `uv run python scripts/opinion_todo.py` → `data/research/OPINION_DOWNLOAD_TODO.md` |

@@ -1,4 +1,4 @@
-# Patent Review · AI 기반 특허 검토 지원
+# PinPoint · 특허 거절 대응 검토
 
 PinPoint: 한국 의견제출통지서(미국 Office Action도 지원)와 청구항의 관계를 원문 근거와 함께 구조화하고,
 같은 유형 거절에서 실제로 어떤 대응이 통했는지(대응 사례)를 근거로 붙여 주는 로컬 MVP입니다.
@@ -33,87 +33,63 @@ PinPoint: 한국 의견제출통지서(미국 Office Action도 지원)와 청구
 | `data/fixtures/`, `data/validation/`, `tests/fixtures/` | 해시가 고정된 테스트 정답 — 수정 금지 | 거의 없음 |
 | `data/research/`, `korean_prototype/` | 0844 조사 기록, 초기 한국 시제품(추출 모듈은 backend가 재사용) | 거의 없음 |
 | `data/datasets/`, `data/kipris_cache/`, `data/outputs/` | 원재료·API 캐시·실행 결과 (Git 제외) | 재생성할 때 |
-| `scripts/` | 실행(`start.ps1`)과 데이터 생성(`build_kr_*.py`), 숫자 확인(`report_numbers.py`), 나머지는 일회성 검증 | 가끔 |
+| `scripts/` | 실행(`start.ps1`·`stop.ps1`)과 데이터 생성(`build_kr_*.py`), 숫자 확인(`report_numbers.py`), 나머지는 일회성 검증 | 가끔 |
 | `docs/validation/` | 기능별 검증 기록 30개. 대응 사례·LLM 실호출은 [PRECEDENT_VALIDATION.md](docs/validation/PRECEDENT_VALIDATION.md) | 필요할 때 |
 
 ## 실행
 
-### 팀원 테스트 방법 (새 웹 화면, http://localhost:3000)
-
 준비물: [uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org/) 20 이상, [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 
-1. **키 설정 (처음 한 번):** `.env.example`을 복사해 `.env`로 만들고 `ANTHROPIC_API_KEY=`에 Claude API 키를 넣습니다.
-   `.env`는 git에 올리지 마세요. **키가 없으면** 새 사건 등록 화면의 **"샘플 사건 불러오기"**를 누르세요.
-   대응 전략과 의견서 초안까지 저장된 실제 사건(0844)이 열립니다. 새로 AI를 돌리는 것만 키가 필요합니다.
-2. **설치 (처음 한 번):**
-   ```powershell
-   uv sync --python 3.11
-   cd web; npm install; cd ..
-   ```
-3. **켜기 (터미널 3개):**
-   ```powershell
-   docker compose up -d                                          # ① 사건 저장 DB
-   uv run uvicorn backend.main:app --host 127.0.0.1 --port 8000  # ② 백엔드 (프로젝트 루트)
-   cd web; npm run dev                                           # ③ 웹 화면
-   ```
-4. **테스트:** http://localhost:3000 → 새 사건 → 두 파일 업로드
-   - 특허 공보: `data/downloads/kr_review_package/publications/KR20190025857A.pdf`
-   - 의견제출통지서: `data/downloads/kr_review_package/official_samples/1020190000844_952019025682492/1020190000844_952019025682492.xml`
-   - 정상이면 "청구항 1 · 진보성(제29조제2항) · 인용발명 3개"가 나옵니다.
-5. **보는 순서:** 첫 탭 **요약**에서 ① 거절 이유 → ② "대응 전략 생성" → 전략 카드 하나를 골라 "선택한 전략으로 초안 작성" → ③ 의견서 초안.
-   근거를 자세히 볼 때는 나머지 탭(거절 이유 검토 → 청구항 현황 → 대응 방안)을 봅니다.
-   다른 사건은 `official_samples/`의 나머지 통지서(0874·0902·0903·0948)와 `publications/`의 해당 공보를 씁니다.
-
-- 비슷한 사례 검색의 의미 검색은 [Ollama](https://ollama.com/) `bge-m3`가 있을 때만 켜집니다(`ollama pull bge-m3`). 없으면 단어 검색으로 동작합니다.
-- 끄기: 각 터미널에서 Ctrl+C, DB는 `docker compose down`.
-- 아래의 Streamlit 화면(8501)은 예전 해커톤 데모입니다.
-
-### 예전 Streamlit 화면
-
-Python 3.11 이상과 [uv](https://docs.astral.sh/uv/)가 필요합니다. 아래 명령은 프로젝트 루트에서 실행합니다.
+### 처음 한 번
 
 ```powershell
 uv sync --python 3.11
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1
+cd web; npm install; cd ..
+copy .env.example .env      # macOS/Linux: cp .env.example .env
 ```
 
-- 웹 화면: http://127.0.0.1:8501
-- API 문서: http://127.0.0.1:8000/docs
-- 화면의 **예제 분석 · 가상 문서** 버튼으로 API 키 없이 바로 확인할 수 있습니다.
-- 종료: `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\stop.ps1`
+`.env`에 넣을 값 (git에 올리지 마세요):
 
-Windows 실행 명령은 해당 PowerShell 프로세스에서만 스크립트를 허용하며 시스템 정책을 변경하지 않습니다.
-서버는 localhost에만 바인딩됩니다. 실행 로그는 `data/outputs/`에 저장합니다.
-다른 OS 또는 두 터미널에서 직접 실행하려면 다음 명령을 각각 실행합니다.
+| 키 | 없으면 |
+| --- | --- |
+| `ANTHROPIC_API_KEY` | 대응 전략·의견서 초안을 새로 만들 수 없습니다. 분석·사례 검색·샘플 사건은 동작합니다. |
+| `KIPRIS_ACCESS_KEY`, `KIPRIS_FETCH_CITATIONS=true` | 인용발명 원문을 자동으로 받지 않습니다. |
 
-```sh
-uv run uvicorn backend.main:app --host 127.0.0.1 --port 8000
-uv run streamlit run frontend/app.py --server.address 127.0.0.1 --server.port 8501
-```
-
-uv 없이도 `python -m venv .venv` 및 `python -m pip install -r requirements.txt`로 설치할 수 있습니다.
-재현 가능한 버전은 `uv.lock`을 사용합니다.
-
-### 재부팅 후 다시 시작하기 (Windows)
-
-컴퓨터를 재부팅하면 로컬 서버도 종료되므로, 웹 화면에 접속하기 전에 다시 실행해야 합니다.
-VS Code 터미널 또는 PowerShell에서 아래 명령을 실행하세요. 프로젝트를 다른 위치로 옮겼다면 경로를 바꾸세요.
+### 켜기 · 끄기 (한 줄)
 
 ```powershell
-cd "C:\Users\dltmddus\Desktop\pp"
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1
+.\scripts\start.ps1          # DB(Docker) → API(8000) → 웹(3000). Docker Desktop이 꺼져 있으면 켭니다.
+.\scripts\stop.ps1           # API와 웹 끄기
+.\scripts\stop.ps1 -Db       # DB 컨테이너까지 끄기 (데이터는 남음)
 ```
 
-위 명령은 API 서버와 웹 화면을 함께 실행합니다. 서버가 시작될 때까지 잠시 기다린 뒤
-브라우저에서 **http://127.0.0.1:8501** 을 여세요.
-http://127.0.0.1:8000/docs 는 웹 검토 화면이 아니라 개발용 API 문서입니다.
-이미 설치를 완료했다면 재부팅할 때마다 `uv sync`를 실행할 필요는 없습니다.
+macOS/Linux는 `./scripts/start.sh`, `./scripts/stop.sh` (`--db`). 실행 정책 오류가 나면
+`powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start.ps1`로 실행합니다(시스템 정책은 바꾸지 않습니다).
 
-사용을 마친 뒤 서버를 종료하려면 같은 프로젝트 폴더에서 실행하세요.
+- 웹 화면: **http://localhost:3000** · API 문서: http://127.0.0.1:8000/docs
+- 모든 서버는 이 PC(localhost)에만 열립니다. 인증이 없으니 다른 기기에 열지 마세요.
+- 로그: `data/outputs/api.log`, `web.log` (오류는 `*-error.log`)
+- 재부팅 뒤에도 `start.ps1`만 다시 실행하면 됩니다.
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\stop.ps1
-```
+### 써 보기
+
+1. http://localhost:3000 → **사건 관리** → **새 사건 등록**
+   - API 키가 없으면 **샘플 사건 불러오기**: 대응 전략과 의견서 초안까지 저장된 실제 사건(0844)이 열립니다.
+   - 직접 올리기: 공보 `data/downloads/kr_review_package/publications/KR20190025857A.pdf`,
+     통지서 `data/downloads/kr_review_package/official_samples/1020190000844_952019025682492/1020190000844_952019025682492.xml`
+     → "청구항 1 · 진보성 결여(제29조제2항) · 인용발명 3개"
+   - 다른 사건: `official_samples/`의 0874·0902·0903·0948과 `publications/`의 해당 공보
+2. 사건 화면 왼쪽 메뉴: **요약**(거절 이유 → 대응 전략 생성 → 전략 선택 → 의견서 초안) ·
+   **거절 이유 검토**(원문 근거 표시) · **청구항 현황** · **대응 방안**(해소 사례 → 대응 방향 확정 → 초안)
+
+- 비슷한 사례의 의미 검색은 [Ollama](https://ollama.com/) `bge-m3`가 있을 때만 켜집니다(`ollama pull bge-m3`). 없으면 단어 검색입니다.
+- 손으로 켜려면: `docker compose up -d` · `uv run --no-sync uvicorn backend.main:app --host 127.0.0.1 --port 8000` · `cd web; npm run dev`
+
+### 예전 Streamlit 화면 (해커톤 데모, 유지보수 안 함)
+
+`frontend/`의 Streamlit 화면은 스크립트에서 뺐습니다. 필요하면 API를 켠 상태에서
+`uv run streamlit run frontend/app.py --server.address 127.0.0.1 --server.port 8501` 로 직접 실행합니다.
+아래 "구현 범위" 이후의 8501 화면·미국 모드 설명은 이 예전 화면 기준입니다.
 
 ## 구현 범위
 
