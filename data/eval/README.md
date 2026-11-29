@@ -12,7 +12,9 @@ LLM 개선안과 파서를 **개발에 쓰지 않은 기준**으로 채점하기
 - 같은 출원은 비슷한 사례 검색에서 빠집니다(정답 누출 방지).
 - 최신(2026-11-10, Sonnet + `elements` + v2): 등록 90건 중 3단계 **64%**(partial 이상) / **35%**(same), 거절된 보정 재추천 **22%**.
 
-`drafts/cases.jsonl`(30건)은 의견서 초안을 실제 의견서와 비교합니다: `scripts/draft_eval.py`.
+`drafts/cases.jsonl`(72건 준비, 51건 실행, 2026-11-29)은 의견서 초안을 실제 의견서와 비교합니다: `scripts/draft_eval.py`.
+
+판정자(Sonnet)가 후하게 주지 않았는지는 LLM 없이 `scripts/judge_overlap_check.py`로 확인합니다.
 
 ## 예전 채점표 (`kr/`, 7건)
 
